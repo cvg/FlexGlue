@@ -514,18 +514,20 @@ class FlexGlue(nn.Module):
 
     def sparse_matches(self, pred: dict, data0: dict, data1: dict, conf) -> dict:
         """Mutual nearest neighbours of keypoints and predicted points."""
-        original0, original1 = data0["keypoints"], data1["keypoints"]
-        if original0.shape[1] == 0 or original1.shape[1] == 0:
-            return {
-                "matches0": original0.new_full(
-                    original0.shape[:2], -1, dtype=torch.long
-                ),
-                "matches1": original1.new_full(
-                    original1.shape[:2], -1, dtype=torch.long
-                ),
-                "matching_scores0": pred["confidence0"].new_zeros(original0.shape[:2]),
-                "matching_scores1": pred["confidence1"].new_zeros(original1.shape[:2]),
-            }
+        if not data0["keypoints"].shape[1] or not data1["keypoints"].shape[1]:
+            dtype = torch.promote_types(
+                pred["confidence0"].dtype, pred["confidence1"].dtype
+            )
+            result = {}
+            for i in (0, 1):
+                confidence = pred[f"confidence{i}"]
+                matches = torch.full_like(confidence, -1, dtype=torch.long)
+                result[f"matches{i}"] = matches
+                # Preserve the zero-gradient connection of rejected scores.
+                result[f"matching_scores{i}"] = torch.where(
+                    matches >= 0, confidence, 0
+                ).to(dtype)
+            return result
         size0, size1 = data0["resized_size"], data1["resized_size"]
         kpts0 = self.to_resized(data0["keypoints"], data0)
         kpts1 = self.to_resized(data1["keypoints"], data1)
