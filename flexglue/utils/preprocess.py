@@ -121,6 +121,10 @@ def numpy_image_to_torch(image: np.ndarray) -> torch.Tensor:
         image = image[None]  # add channel axis
     else:
         raise ValueError(f"Not an image: {image.shape}")
+    if type(image) is np.ndarray and image.dtype == np.uint8:
+        # Division handles negative strides and keeps caller pixels independent.
+        # The FP32 division matches the previous FP64 path for all byte values.
+        return torch.as_tensor(np.divide(image, np.float32(255), dtype=np.float32))
     return torch.tensor(image / 255.0, dtype=torch.float)
 
 
