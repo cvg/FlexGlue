@@ -230,6 +230,40 @@ pred["stop_layer"]  # the layer at which FlexGlue stopped
 
 Note that all matches of a pair are invalidated if its `covisibility_score` is below `min_covisibility`, and FlexGlue returns empty matches in this case.
 
+## Reuse image features across pairs
+
+For matching nearby pairs that share images, keep a bounded cache of feature maps
+and image sizes. This CPU example uses one unrefined matcher and releases each
+source image after extraction. The iterable `pairs` yields two image paths per pair.
+
+```python
+from functools import lru_cache
+
+import torch
+
+from flexglue import FlexGlue
+from flexglue.utils import load_image
+
+matcher = FlexGlue(mp=None, refine=False).eval()
+
+
+@lru_cache(maxsize=4)
+def image_features(path):
+    return matcher.descriptor(
+        {"image": load_image(path)[None]}, resize=matcher.conf.describe_resize
+    )
+
+
+with torch.inference_mode():
+    for path0, path1 in pairs:
+        pred = matcher.match_dense(image_features(path0), image_features(path1))
+        # Consume pred for this pair.
+
+image_features.cache_clear()
+```
+
+Use a fresh cache when weights, resize settings, or image contents change.
+
 ## Batch inference
 
 FlexGlue matches a batch of image pairs in a single call. Images are passed as a batched tensor `(B, 3, H, W)` or as a list of `(3, H, W)` tensors, which may have different sizes:
